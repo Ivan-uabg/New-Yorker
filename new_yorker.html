@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Весела Коледа! — New Yorker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ny-red: #e60026;
+            --ny-bg: #0c0c0d;
+            --ny-card: #151517;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--ny-bg);
+            color: #ffffff;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Subtle falling snow canvas */
+        #snowCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Confetti canvas shown on win */
+        #confettiCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        /* Crossword grid cell styles */
+        .cw-grid {
+            display: grid;
+            grid-template-columns: auto repeat(10, minmax(0, 1fr));
+            gap: 4px;
+            width: 100%;
+            max-width: 100%;
+            align-items: center;
+        }
+
+        .cw-row-num {
+            font-size: 11px;
+            font-weight: 800;
+            color: #e60026;
+            padding-right: 4px;
+            text-align: right;
+            user-select: none;
+        }
+
+        .cw-cell {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            min-width: 0;
+            border-radius: 6px;
+            background-color: #202024;
+            border: 1.5px solid rgba(255, 255, 255, 0.25);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: clamp(13px, 4.1vw, 18px);
+            text-align: center;
+            text-transform: uppercase;
+            outline: none;
+            padding: 0;
+            caret-color: #e60026;
+            transition: transform 0.12s ease, border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+        }
+
+        .cw-cell:focus {
+            border-color: #ffffff;
+            background-color: #2a2a30;
+            transform: scale(1.06);
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+            z-index: 10;
+        }
+
+        /* Secret vertical keyword column (ЕКИП) */
+        .cw-cell.key-col {
+            border: 2px solid #e60026;
+            background-color: rgba(230, 0, 38, 0.18);
+            box-shadow: 0 0 10px rgba(230, 0, 38, 0.22);
+        }
+
+        .cw-cell.key-col:focus {
+            border-color: #ff2e4d;
+            background-color: rgba(230, 0, 38, 0.30);
+            box-shadow: 0 0 14px rgba(230, 0, 38, 0.45);
+        }
+
+        /* Correct feedback */
+        .cw-cell.correct {
+            border-color: #22c55e;
+            background-color: rgba(34, 197, 94, 0.18);
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.35);
+            color: #ffffff;
+        }
+
+        .cw-cell.key-col.correct {
+            border-color: #e60026;
+            background-color: rgba(230, 0, 38, 0.45);
+            box-shadow: 0 0 14px rgba(230, 0, 38, 0.65);
+        }
+
+        /* Wrong shake feedback */
+        .cw-cell.wrong {
+            border-color: #ef4444;
+            animation: shake 0.35s ease;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-3px); }
+            75% { transform: translateX(3px); }
+        }
+
+        /* Word clue active highlight */
+        .clue-item {
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .clue-item.active {
+            background-color: rgba(230, 0, 38, 0.12);
+            border-color: rgba(230, 0, 38, 0.55);
+        }
+        .clue-item.solved {
+            border-color: rgba(34, 197, 94, 0.5);
+            background-color: rgba(34, 197, 94, 0.08);
+        }
+
+        /* Modal entrance */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.9) translateY(12px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-pop {
+            animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Button tactile press */
+        .ny-btn:active {
+            transform: scale(0.97);
+        }
+    </style>
+</head>
+<body class="relative flex flex-col items-center justify-start px-3 py-5 sm:py-8">
+
+    <!-- Falling snow background -->
+    <canvas id="snowCanvas" aria-hidden="true"></canvas>
+    <!-- Win confetti layer -->
+    <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+    <!-- Main Card Container -->
+    <main class="relative z-10 w-full max-w-[430px] bg-[#151517]/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-2xl overflow-hidden">
+
+        <!-- Top Accent Stripe -->
+        <div class="h-1.5 w-full bg-[#e60026]"></div>
+
+        <div class="p-4 sm:p-6 space-y-5">
+
+            <!-- Brand Header -->
+            <header class="flex items-center justify-between border-b border-white/10 pb-3.5">
+                <div class="text-lg sm:text-xl font-black tracking-[0.14em] uppercase text-white">
+                    NEW <span class="text-[#e60026]">YORKER</span>
+                </div>
+                <span class="text-[11px] font-bold tracking-[0.16em] uppercase text-neutral-300 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
+                    Коледа 2026
+                </span>
+            </header>
+
+            <!-- Festive Greeting & Manager Message -->
+            <section class="text-center space-y-2.5">
+                <h1 class="text-3xl sm:text-[34px] font-black uppercase tracking-wide text-white leading-tight">
+                    Весела <span class="text-[#e60026]">Коледа!</span>
+                </h1>
+                <p class="text-[13px] sm:text-sm text-neutral-300 leading-relaxed px-1">
+                    Скъпи колеги, благодаря ви за енергията, стила и отдадеността през цялата година. Нека празниците ви донесат топлина, усмивки и много вдъхновение за успешна 2027!
+                </p>
+                <div class="pt-1">
+                    <p class="text-sm font-bold text-white tracking-wide">Иван Иванов</p>
+                    <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#e60026]">Регионален мениджър</p>
+                </div>
+            </section>
+
+            <!-- Interactive Mini-Crossword Section -->
+            <section class="bg-[#0e0e10] border border-white/10 rounded-xl p-3 sm:p-4 space-y-3.5">
+                <div class="text-center space-y-1">
+                    <h2 class="text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.12em] text-white">
+                        Празнична мини-кръстословица
+                    </h2>
+                    <p class="text-[11px] text-neutral-400">
+                        Попълни думите и открий ключовата дума в <span class="text-[#e60026] font-bold">червената колона</span>
+                    </p>
+                </div>
+
+                <!-- Crossword Grid (10 letter columns + 1 number column) -->
+                <div id="crosswordGrid" class="cw-grid pt-1" role="group" aria-label="Кръстословица"></div>
+
+                <!-- Secret Keyword Live Preview Pills -->
+                <div class="flex items-center justify-center gap-1.5 pt-1">
+                    <span class="text-[10px] uppercase tracking-widest text-neutral-400 mr-1 font-semibold">Ключ:</span>
+                    <span id="key-0" class="w-6 h-6 rounded border border-[#e60026]/70 bg-[#e60026]/10 flex items-center justify-center text-xs font-black text-white">?</span>
+                    <span id="key-1" class="w-6 h-6 rounded border border-[#e60026]/70 bg-[#e60026]/10 flex items-center justify-center text-xs font-black text-white">?</span>
+                    <span id="key-2" class="w-6 h-6 rounded border border-[#e60026]/70 bg-[#e60026]/10 flex items-center justify-center text-xs font-black text-white">?</span>
+                    <span id="key-3" class="w-6 h-6 rounded border border-[#e60026]/70 bg-[#e60026]/10 flex items-center justify-center text-xs font-black text-white">?</span>
+                </div>
+
+                <!-- Inline Status Message (no alert()) -->
+                <div id="statusMsg" class="hidden text-center text-xs font-semibold rounded-lg py-2 px-3 transition-all"></div>
+
+                <!-- Action Buttons -->
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <button id="checkBtn" type="button" class="ny-btn bg-[#e60026] hover:bg-[#cc0022] text-white font-bold text-xs uppercase tracking-wider py-2.5 px-2 rounded-lg shadow-lg shadow-[#e60026]/20 transition">
+                        Провери
+                    </button>
+                    <button id="clearBtn" type="button" class="ny-btn bg-transparent hover:bg-white/5 border border-white/20 text-neutral-300 font-semibold text-xs uppercase tracking-wider py-2.5 px-2 rounded-lg transition">
+                        Изчисти
+                    </button>
+                </div>
+
+                <!-- Clues List -->
+                <div class="space-y-1.5 pt-2 border-t border-white/10" id="cluesList">
+                    <!-- Populated via JS for active/solved syncing -->
+                </div>
+            </section>
+
+            <!-- Footer -->
+            <footer class="text-center text-[11px] text-neutral-500 pt-1">
+                С най-добри пожелания за светли празници • <span class="text-neutral-300 font-semibold">New Yorker</span>
+            </footer>
+        </div>
+    </main>
+
+    <!-- Celebratory Win Modal -->
+    <div id="winModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="modal-pop w-full max-w-[380px] bg-[#151517] border-2 border-[#e60026] rounded-2xl p-6 text-center shadow-2xl space-y-4">
+            <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-[#e60026]/20 border border-[#e60026] text-2xl mx-auto">
+                🎄
+            </div>
+            <div class="space-y-1">
+                <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-[#e60026]">Ключовата дума е</p>
+                <div class="flex justify-center gap-2 py-1">
+                    <span class="w-10 h-10 rounded-lg bg-[#e60026] text-white font-black text-xl flex items-center justify-center shadow-lg shadow-[#e60026]/30">Е</span>
+                    <span class="w-10 h-10 rounded-lg bg-[#e60026] text-white font-black text-xl flex items-center justify-center shadow-lg shadow-[#e60026]/30">К</span>
+                    <span class="w-10 h-10 rounded-lg bg-[#e60026] text-white font-black text-xl flex items-center justify-center shadow-lg shadow-[#e60026]/30">И</span>
+                    <span class="w-10 h-10 rounded-lg bg-[#e60026] text-white font-black text-xl flex items-center justify-center shadow-lg shadow-[#e60026]/30">П</span>
+                </div>
+            </div>
+            <p class="text-sm sm:text-[15px] text-white leading-relaxed font-medium">
+                Браво! Истинската сила на успеха ни е нашият <span class="text-[#e60026] font-extrabold">ЕКИП</span>! Весели празници и успешна 2027 година!
+            </p>
+            <p class="text-xs font-bold uppercase tracking-widest text-neutral-400">— Иван Иванов</p>
+            <button id="closeModalBtn" type="button" class="ny-btn w-full bg-[#e60026] hover:bg-[#cc0022] text-white font-bold text-xs uppercase tracking-widest py-3 rounded-xl transition">
+                Затвори
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================
+         * 1. Crossword Data (Bulgarian, aligned at grid column 2)
+         * Secret vertical keyword in column index 2: Е - К - И - П
+         * ========================================================= */
+        const TOTAL_COLS = 10;
+        const KEY_COL = 2;
+
+        const WORDS = [
+            {
+                id: 1,
+                answer: 'ЕТИКЕТ',
+                offset: 2, // E sits at col 2
+                clue: 'Малък детайл с цена и размер върху всяка дреха.'
+            },
+            {
+                id: 2,
+                answer: 'КАСА',
+                offset: 2, // K sits at col 2
+                clue: 'Мястото, където клиентите плащат за своя стил.'
+            },
+            {
+                id: 3,
+                answer: 'СТИЛ',
+                offset: 0, // И (index 2) sits at col 2
+                clue: 'Това, което New Yorker създава всеки ден.'
+            },
+            {
+                id: 4,
+                answer: 'ПРОДАЖБА',
+                offset: 2, // П sits at col 2
+                clue: 'Главната ни цел и успех във всяка смяна.'
+            }
+        ];
+
+        const gridEl = document.getElementById('crosswordGrid');
+        const cluesListEl = document.getElementById('cluesList');
+        const statusMsgEl = document.getElementById('statusMsg');
+        const winModalEl = document.getElementById('winModal');
+        const inputs = []; // flat ordered array of all input elements
+        let winShown = false;
+
+        /* Render Crossword Grid & Clues */
+        function buildCrossword() {
+            gridEl.innerHTML = '';
+            cluesListEl.innerHTML = '';
+            inputs.length = 0;
+
+            WORDS.forEach((word, rowIdx) => {
+                // Row number label
+                const numEl = document.createElement('div');
+                numEl.className = 'cw-row-num';
+                numEl.textContent = word.id + '.';
+                gridEl.appendChild(numEl);
+
+                // 10 columns
+                for (let col = 0; col < TOTAL_COLS; col++) {
+                    const charIdx = col - word.offset;
+                    if (charIdx >= 0 && charIdx < word.answer.length) {
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.maxLength = 1;
+                        input.autocomplete = 'off';
+                        input.autocapitalize = 'characters';
+                        input.spellcheck = false;
+                        input.setAttribute('aria-label', `Дума ${word.id}, буква ${charIdx + 1}`);
+                        input.dataset.row = rowIdx;
+                        input.dataset.charIdx = charIdx;
+                        input.dataset.expected = word.answer[charIdx];
+
+                        input.className = 'cw-cell' + (col === KEY_COL ? ' key-col' : '');
+                        inputs.push(input);
+                        attachInputHandlers(input);
+                        gridEl.appendChild(input);
+                    } else {
+                        const empty = document.createElement('div');
+                        empty.className = 'w-full aspect-square';
+                        gridEl.appendChild(empty);
+                    }
+                }
+
+                // Render corresponding clue card
+                const clueEl = document.createElement('button');
+                clueEl.type = 'button';
+                clueEl.id = `clue-${rowIdx}`;
+                clueEl.className = 'clue-item w-full text-left flex items-start gap-2 p-2 rounded-lg border border-white/10 bg-white/[0.02]';
+                clueEl.innerHTML = `
+                    <span class="text-[#e60026] font-extrabold text-xs shrink-0">${word.id}.</span>
+                    <span class="text-[12px] text-neutral-300 leading-snug">
+                        ${word.clue} <span class="text-neutral-500 text-[11px]">(${word.answer.length} букви)</span>
+                    </span>
+                `;
+                clueEl.addEventListener('click', () => focusRowFirstEmpty(rowIdx));
+                cluesListEl.appendChild(clueEl);
+            });
+        }
+
+        function focusRowFirstEmpty(rowIdx) {
+            const rowInputs = inputs.filter(el => Number(el.dataset.row) === rowIdx);
+            const target = rowInputs.find(el => !el.value.trim()) || rowInputs[0];
+            if (target) target.focus();
+        }
+
+        /* Keyboard & Touch Input Handling */
+        function attachInputHandlers(input) {
+            input.addEventListener('focus', () => {
+                highlightActiveClue(Number(input.dataset.row));
+                input.select();
+            });
+
+            input.addEventListener('input', (e) => {
+                const raw = input.value.replace(/[^а-яА-Яa-zA-Z]/g, '');
+                input.value = raw ? raw.slice(-1).toUpperCase() : '';
+                input.classList.remove('wrong', 'correct');
+
+                updateKeyPreview();
+                checkWordLive(Number(input.dataset.row));
+
+                if (input.value) {
+                    const idx = inputs.indexOf(input);
+                    if (idx < inputs.length - 1) {
+                        inputs[idx + 1].focus();
+                    }
+                }
+            });
+
+            input.addEventListener('keydown', (e) => {
+                const idx = inputs.indexOf(input);
+                if (e.key === 'Backspace') {
+                    if (!input.value && idx > 0) {
+                        e.preventDefault();
+                        inputs[idx - 1].focus();
+                        inputs[idx - 1].value = '';
+                        inputs[idx - 1].classList.remove('wrong', 'correct');
+                        updateKeyPreview();
+                        checkWordLive(Number(inputs[idx - 1].dataset.row));
+                    } else {
+                        input.classList.remove('wrong', 'correct');
+                    }
+                } else if (e.key === 'ArrowRight' && idx < inputs.length - 1) {
+                    e.preventDefault();
+                    inputs[idx + 1].focus();
+                } else if (e.key === 'ArrowLeft' && idx > 0) {
+                    e.preventDefault();
+                    inputs[idx - 1].focus();
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    verifyAll(true);
+                }
+            });
+        }
+
+        function highlightActiveClue(rowIdx) {
+            document.querySelectorAll('.clue-item').forEach((el, i) => {
+                el.classList.toggle('active', i === rowIdx);
+            });
+        }
+
+        function updateKeyPreview() {
+            WORDS.forEach((word, rowIdx) => {
+                const keyCharIdx = KEY_COL - word.offset;
+                const el = inputs.find(i => Number(i.dataset.row) === rowIdx && Number(i.dataset.charIdx) === keyCharIdx);
+                const pill = document.getElementById(`key-${rowIdx}`);
+                if (pill) {
+                    pill.textContent = (el && el.value) ? el.value.toUpperCase() : '?';
+                }
+            });
+        }
+
+        /* Live feedback for a single row */
+        function checkWordLive(rowIdx) {
+            const rowInputs = inputs.filter(el => Number(el.dataset.row) === rowIdx);
+            const clueEl = document.getElementById(`clue-${rowIdx}`);
+            const allFilled = rowInputs.every(el => el.value.trim().length === 1);
+            const allRight = rowInputs.every(el => el.value.trim().toUpperCase() === el.dataset.expected);
+
+            if (allFilled && allRight) {
+                rowInputs.forEach(el => {
+                    el.classList.remove('wrong');
+                    el.classList.add('correct');
+                });
+                clueEl.classList.add('solved');
+                checkIfAllSolved();
+            } else {
+                clueEl.classList.remove('solved');
+                rowInputs.forEach(el => el.classList.remove('correct'));
+            }
+        }
+
+        function checkIfAllSolved() {
+            const allCorrect = inputs.every(el => el.value.trim().toUpperCase() === el.dataset.expected);
+            if (allCorrect && !winShown) {
+                winShown = true;
+                showStatus('Отлично! Открихте ключовата дума: ЕКИП!', 'success');
+                setTimeout(() => {
+                    winModalEl.classList.remove('hidden');
+                    winModalEl.classList.add('flex');
+                    launchConfetti();
+                }, 260);
+            }
+        }
+
+        function verifyAll(showFeedback = true) {
+            let correctCount = 0;
+            let emptyCount = 0;
+
+            inputs.forEach(el => {
+                const val = el.value.trim().toUpperCase();
+                el.classList.remove('wrong', 'correct');
+                if (!val) {
+                    emptyCount++;
+                } else if (val === el.dataset.expected) {
+                    el.classList.add('correct');
+                    correctCount++;
+                } else {
+                    el.classList.add('wrong');
+                }
+            });
+
+            WORDS.forEach((_, rowIdx) => {
+                const rowInputs = inputs.filter(el => Number(el.dataset.row) === rowIdx);
+                const solved = rowInputs.every(el => el.value.trim().toUpperCase() === el.dataset.expected);
+                document.getElementById(`clue-${rowIdx}`).classList.toggle('solved', solved);
+            });
+
+            if (correctCount === inputs.length) {
+                checkIfAllSolved();
+            } else if (showFeedback) {
+                if (emptyCount === inputs.length) {
+                    showStatus('Въведете буквите в клетките и опитайте отново.', 'info');
+                } else {
+                    showStatus('Почти готово! Проверете маркираните в червено букви.', 'error');
+                }
+            }
+        }
+
+        function clearAll() {
+            winShown = false;
+            inputs.forEach(el => {
+                el.value = '';
+                el.classList.remove('wrong', 'correct');
+            });
+            WORDS.forEach((_, rowIdx) => {
+                document.getElementById(`clue-${rowIdx}`).classList.remove('solved', 'active');
+            });
+            updateKeyPreview();
+            statusMsgEl.classList.add('hidden');
+            if (inputs[0]) inputs[0].focus();
+        }
+
+        function showStatus(text, type) {
+            statusMsgEl.textContent = text;
+            statusMsgEl.className = 'text-center text-xs font-semibold rounded-lg py-2 px-3 transition-all ';
+            if (type === 'success') {
+                statusMsgEl.className += 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+            } else if (type === 'error') {
+                statusMsgEl.className += 'bg-red-500/20 text-red-300 border border-red-500/40';
+            } else {
+                statusMsgEl.className += 'bg-white/10 text-neutral-200 border border-white/15';
+            }
+            statusMsgEl.classList.remove('hidden');
+        }
+
+        document.getElementById('checkBtn').addEventListener('click', () => verifyAll(true));
+        document.getElementById('clearBtn').addEventListener('click', clearAll);
+        document.getElementById('closeModalBtn').addEventListener('click', () => {
+            winModalEl.classList.add('hidden');
+            winModalEl.classList.remove('flex');
+        });
+        winModalEl.addEventListener('click', (e) => {
+            if (e.target === winModalEl) {
+                winModalEl.classList.add('hidden');
+                winModalEl.classList.remove('flex');
+            }
+        });
+
+        /* =========================================================
+         * 2. Subtle Falling Snow Animation
+         * ========================================================= */
+        const snowCanvas = document.getElementById('snowCanvas');
+        const snowCtx = snowCanvas.getContext('2d');
+        let flakes = [];
+
+        function resizeSnow() {
+            snowCanvas.width = window.innerWidth;
+            snowCanvas.height = window.innerHeight;
+            const count = Math.min(55, Math.floor(window.innerWidth / 14));
+            flakes = Array.from({ length: count }, () => ({
+                x: Math.random() * snowCanvas.width,
+                y: Math.random() * snowCanvas.height,
+                r: Math.random() * 2.2 + 0.8,
+                speedY: Math.random() * 0.65 + 0.25,
+                speedX: Math.random() * 0.4 - 0.2,
+                opacity: Math.random() * 0.5 + 0.2
+            }));
+        }
+
+        function animateSnow() {
+            snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+            for (const f of flakes) {
+                f.y += f.speedY;
+                f.x += f.speedX;
+                if (f.y > snowCanvas.height + 5) {
+                    f.y = -5;
+                    f.x = Math.random() * snowCanvas.width;
+                }
+                if (f.x > snowCanvas.width + 5) f.x = -5;
+                if (f.x < -5) f.x = snowCanvas.width + 5;
+
+                snowCtx.beginPath();
+                snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                snowCtx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
+                snowCtx.fill();
+            }
+            requestAnimationFrame(animateSnow);
+        }
+
+        /* =========================================================
+         * 3. Celebratory Confetti Effect on Win
+         * ========================================================= */
+        const confCanvas = document.getElementById('confettiCanvas');
+        const confCtx = confCanvas.getContext('2d');
+        let confettiPieces = [];
+        let confettiRunning = false;
+
+        function launchConfetti() {
+            confCanvas.width = window.innerWidth;
+            confCanvas.height = window.innerHeight;
+            const colors = ['#e60026', '#ffffff', '#ff4d6d', '#d4d4d8', '#22c55e'];
+            confettiPieces = Array.from({ length: 120 }, () => ({
+                x: Math.random() * confCanvas.width,
+                y: -20 - Math.random() * 140,
+                w: Math.random() * 8 + 4,
+                h: Math.random() * 5 + 3,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                vx: Math.random() * 4 - 2,
+                vy: Math.random() * 3.5 + 2.5,
+                angle: Math.random() * Math.PI * 2,
+                spin: Math.random() * 0.2 - 0.1,
+                life: 1
+            }));
+            if (!confettiRunning) {
+                confettiRunning = true;
+                animateConfetti();
+            }
+        }
+
+        function animateConfetti() {
+            confCtx.clearRect(0, 0, confCanvas.width, confCanvas.height);
+            let alive = false;
+            for (const p of confettiPieces) {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.angle += p.spin;
+                p.vy += 0.04;
+                if (p.y > confCanvas.height - 80) {
+                    p.life -= 0.025;
+                }
+                if (p.life > 0) {
+                    alive = true;
+                    confCtx.save();
+                    confCtx.translate(p.x, p.y);
+                    confCtx.rotate(p.angle);
+                    confCtx.globalAlpha = Math.max(0, p.life);
+                    confCtx.fillStyle = p.color;
+                    confCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    confCtx.restore();
+                }
+            }
+            if (alive) {
+                requestAnimationFrame(animateConfetti);
+            } else {
+                confettiRunning = false;
+                confCtx.clearRect(0, 0, confCanvas.width, confCanvas.height);
+            }
+        }
+
+        window.addEventListener('resize', resizeSnow);
+        window.addEventListener('load', () => {
+            buildCrossword();
+            resizeSnow();
+            animateSnow();
+        });
+    </script>
+</body>
+</html>
